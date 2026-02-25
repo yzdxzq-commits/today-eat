@@ -1,0 +1,414 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>今天吃什么 🍜</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <style>
+    @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&display=swap');
+    * { font-family: 'Noto Sans SC', sans-serif; }
+    .spin-animation { animation: spinPick 0.6s cubic-bezier(.36,.07,.19,.97) both; }
+    @keyframes spinPick {
+      0%   { transform: scale(1) rotate(0deg); opacity: 1; }
+      30%  { transform: scale(1.15) rotate(-5deg); opacity: 0.7; }
+      60%  { transform: scale(0.95) rotate(3deg); opacity: 0.9; }
+      100% { transform: scale(1) rotate(0deg); opacity: 1; }
+    }
+    .card-enter { animation: cardIn 0.35s ease forwards; }
+    @keyframes cardIn {
+      from { opacity: 0; transform: translateY(16px); }
+      to   { opacity: 1; transform: translateY(0); }
+    }
+    .shake { animation: shake 0.4s ease; }
+    @keyframes shake {
+      0%,100% { transform: translateX(0); }
+      20%     { transform: translateX(-8px); }
+      40%     { transform: translateX(8px); }
+      60%     { transform: translateX(-5px); }
+      80%     { transform: translateX(5px); }
+    }
+    .result-pop { animation: resultPop 0.5s cubic-bezier(.175,.885,.32,1.275) forwards; }
+    @keyframes resultPop {
+      from { opacity: 0; transform: scale(0.7); }
+      to   { opacity: 1; transform: scale(1); }
+    }
+    .star-btn { transition: transform 0.15s; }
+    .star-btn:hover { transform: scale(1.3); }
+    ::-webkit-scrollbar { width: 4px; }
+    ::-webkit-scrollbar-track { background: transparent; }
+    ::-webkit-scrollbar-thumb { background: #f97316; border-radius: 4px; }
+    .tab-active { background: linear-gradient(135deg, #f97316, #ef4444); color: white; }
+    .gradient-bg { background: linear-gradient(135deg, #fff7ed 0%, #fef3c7 50%, #fce7f3 100%); }
+    .btn-main { background: linear-gradient(135deg, #f97316, #ef4444); transition: all 0.2s; }
+    .btn-main:hover { background: linear-gradient(135deg, #ea6c0a, #dc2626); transform: translateY(-1px); box-shadow: 0 8px 25px rgba(249,115,22,0.4); }
+    .btn-main:active { transform: translateY(0); }
+  </style>
+</head>
+<body class="gradient-bg min-h-screen">
+
+<!-- ===== TOP NAV ===== -->
+<header class="sticky top-0 z-50 bg-white/80 backdrop-blur-md shadow-sm">
+  <div class="max-w-lg mx-auto px-4 py-3 flex items-center justify-between">
+    <div class="flex items-center gap-2">
+      <span class="text-2xl">🍜</span>
+      <span class="font-black text-lg text-orange-500">今天吃什么</span>
+    </div>
+    <button onclick="openAddModal()" class="btn-main text-white text-sm font-bold px-4 py-2 rounded-full shadow">
+      + 添加美食
+    </button>
+  </div>
+</header>
+
+<!-- ===== MAIN ===== -->
+<main class="max-w-lg mx-auto px-4 pb-24">
+
+  <!-- RANDOM SECTION -->
+  <section class="mt-6 mb-8">
+    <div class="bg-white rounded-3xl shadow-lg p-6 text-center">
+      <p class="text-gray-400 text-sm mb-1">选择困难症？交给命运吧</p>
+      <h2 class="text-2xl font-black text-gray-800 mb-5">随机吃什么</h2>
+
+      <!-- Result display -->
+      <div id="resultBox" class="hidden mb-5">
+        <div id="resultCard" class="result-pop bg-gradient-to-br from-orange-50 to-red-50 border-2 border-orange-200 rounded-2xl p-5 text-left">
+          <div class="flex items-start justify-between mb-2">
+            <div>
+              <p class="text-xs text-orange-400 font-medium mb-1" id="resType"></p>
+              <h3 class="text-xl font-black text-gray-800" id="resName"></h3>
+            </div>
+            <div id="resStars" class="text-xl"></div>
+          </div>
+          <p class="text-gray-500 text-sm" id="resNote"></p>
+        </div>
+        <div id="rerollHint" class="hidden mt-3 text-xs text-gray-400 bg-yellow-50 rounded-xl px-4 py-2">
+          😅 已经重抽 <span id="rerollCount">1</span> 次了，要不就这家吧？
+        </div>
+      </div>
+
+      <!-- Buttons -->
+      <button id="randomBtn" onclick="pickRandom()"
+        class="btn-main w-full text-white font-black text-xl py-5 rounded-2xl shadow-lg">
+        🎲 随机选一家！
+      </button>
+      <button id="rerollBtn" onclick="pickRandom(true)"
+        class="hidden mt-3 w-full bg-gray-100 hover:bg-gray-200 text-gray-600 font-bold text-base py-3 rounded-2xl transition-all">
+        😤 不满意，再抽一次
+      </button>
+    </div>
+  </section>
+
+  <!-- FILTER TABS -->
+  <div class="flex gap-2 overflow-x-auto pb-2 mb-4 scrollbar-hide" id="filterTabs">
+    <button onclick="setFilter('全部')" data-filter="全部"
+      class="tab-active flex-shrink-0 text-sm font-bold px-4 py-2 rounded-full transition-all">全部</button>
+  </div>
+
+  <!-- FOOD LIST -->
+  <div id="foodList" class="space-y-3"></div>
+  <div id="emptyState" class="hidden text-center py-16">
+    <div class="text-6xl mb-4">🍽️</div>
+    <p class="text-gray-400 font-medium">还没有美食记录</p>
+    <p class="text-gray-300 text-sm mt-1">点击右上角"添加美食"开始吧</p>
+  </div>
+
+</main>
+
+<!-- ===== ADD / EDIT MODAL ===== -->
+<div id="modal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center">
+  <div class="absolute inset-0 bg-black/40 backdrop-blur-sm" onclick="closeModal()"></div>
+  <div class="relative bg-white w-full max-w-lg rounded-t-3xl sm:rounded-3xl shadow-2xl p-6 max-h-[90vh] overflow-y-auto">
+    <div class="flex items-center justify-between mb-5">
+      <h3 id="modalTitle" class="text-xl font-black text-gray-800">添加美食</h3>
+      <button onclick="closeModal()" class="text-gray-400 hover:text-gray-600 text-2xl leading-none">&times;</button>
+    </div>
+
+    <form id="foodForm" onsubmit="saveFood(event)" class="space-y-4">
+      <input type="hidden" id="editId" />
+
+      <div>
+        <label class="block text-sm font-bold text-gray-600 mb-1">餐厅名称 *</label>
+        <input id="fName" type="text" placeholder="例：海底捞火锅" required maxlength="30"
+          class="w-full border-2 border-gray-100 focus:border-orange-400 rounded-xl px-4 py-3 outline-none transition-all text-gray-800" />
+      </div>
+
+      <div>
+        <label class="block text-sm font-bold text-gray-600 mb-1">美食类型 *</label>
+        <div class="flex gap-2 flex-wrap" id="typeSelector"></div>
+        <input id="fTypeCustom" type="text" placeholder="或输入自定义类型" maxlength="10"
+          class="mt-2 w-full border-2 border-gray-100 focus:border-orange-400 rounded-xl px-4 py-3 outline-none transition-all text-gray-800 text-sm" />
+      </div>
+
+      <div>
+        <label class="block text-sm font-bold text-gray-600 mb-2">评分</label>
+        <div class="flex gap-1" id="starSelector">
+          <button type="button" data-star="1" onclick="setStar(1)" class="star-btn text-3xl">⭐</button>
+          <button type="button" data-star="2" onclick="setStar(2)" class="star-btn text-3xl">⭐</button>
+          <button type="button" data-star="3" onclick="setStar(3)" class="star-btn text-3xl">⭐</button>
+          <button type="button" data-star="4" onclick="setStar(4)" class="star-btn text-3xl">⭐</button>
+          <button type="button" data-star="5" onclick="setStar(5)" class="star-btn text-3xl">⭐</button>
+        </div>
+      </div>
+
+      <div>
+        <label class="block text-sm font-bold text-gray-600 mb-1">备注（推荐菜等）</label>
+        <textarea id="fNote" rows="3" placeholder="例：必点毛肚、鸭肠，锅底选鸳鸯" maxlength="100"
+          class="w-full border-2 border-gray-100 focus:border-orange-400 rounded-xl px-4 py-3 outline-none transition-all text-gray-800 resize-none"></textarea>
+      </div>
+
+      <button type="submit"
+        class="btn-main w-full text-white font-black text-lg py-4 rounded-2xl shadow-lg mt-2">
+        保存
+      </button>
+    </form>
+  </div>
+</div>
+
+<!-- ===== DELETE CONFIRM ===== -->
+<div id="deleteModal" class="hidden fixed inset-0 z-50 flex items-center justify-center px-4">
+  <div class="absolute inset-0 bg-black/40 backdrop-blur-sm" onclick="closeDeleteModal()"></div>
+  <div class="relative bg-white rounded-3xl shadow-2xl p-6 w-full max-w-sm text-center">
+    <div class="text-5xl mb-3">🗑️</div>
+    <h3 class="text-lg font-black text-gray-800 mb-2">确认删除？</h3>
+    <p class="text-gray-400 text-sm mb-5">删除后无法恢复哦</p>
+    <div class="flex gap-3">
+      <button onclick="closeDeleteModal()" class="flex-1 bg-gray-100 text-gray-600 font-bold py-3 rounded-xl">取消</button>
+      <button onclick="confirmDelete()" class="flex-1 bg-red-500 text-white font-bold py-3 rounded-xl">删除</button>
+    </div>
+  </div>
+</div>
+
+<script>
+// ============================================================
+//  DATA
+// ============================================================
+const TYPES = ['火锅','快餐','日料','烧烤','川菜','粤菜','西餐','面食','小吃','甜品'];
+const TYPE_COLORS = {
+  '火锅':'bg-red-100 text-red-600','快餐':'bg-yellow-100 text-yellow-600',
+  '日料':'bg-pink-100 text-pink-600','烧烤':'bg-orange-100 text-orange-600',
+  '川菜':'bg-red-100 text-red-700','粤菜':'bg-green-100 text-green-600',
+  '西餐':'bg-blue-100 text-blue-600','面食':'bg-amber-100 text-amber-700',
+  '小吃':'bg-purple-100 text-purple-600','甜品':'bg-pink-100 text-pink-500',
+};
+function typeColor(t) { return TYPE_COLORS[t] || 'bg-gray-100 text-gray-600'; }
+
+let foods = JSON.parse(localStorage.getItem('foods') || '[]');
+let currentFilter = '全部';
+let currentStar = 3;
+let selectedType = '';
+let rerollTimes = 0;
+let lastPicked = null;
+let deleteTargetId = null;
+
+function save() { localStorage.setItem('foods', JSON.stringify(foods)); }
+
+// ============================================================
+//  RENDER
+// ============================================================
+function render() {
+  renderTabs();
+  renderList();
+}
+
+function renderTabs() {
+  const types = ['全部', ...new Set(foods.map(f => f.type))];
+  const tabs = document.getElementById('filterTabs');
+  tabs.innerHTML = types.map(t => `
+    <button onclick="setFilter('${t}')" data-filter="${t}"
+      class="${currentFilter===t?'tab-active':'bg-white text-gray-500 hover:bg-orange-50'} flex-shrink-0 text-sm font-bold px-4 py-2 rounded-full transition-all shadow-sm">
+      ${t}
+    </button>`).join('');
+}
+
+function renderList() {
+  const list = document.getElementById('foodList');
+  const empty = document.getElementById('emptyState');
+  const filtered = currentFilter === '全部' ? foods : foods.filter(f => f.type === currentFilter);
+
+  if (filtered.length === 0) {
+    list.innerHTML = '';
+    empty.classList.remove('hidden');
+    return;
+  }
+  empty.classList.add('hidden');
+  list.innerHTML = filtered.map((f, i) => `
+    <div class="card-enter bg-white rounded-2xl shadow-sm p-4 flex items-start gap-3" style="animation-delay:${i*0.05}s">
+      <div class="flex-1 min-w-0">
+        <div class="flex items-center gap-2 mb-1 flex-wrap">
+          <span class="font-black text-gray-800 text-base truncate">${escHtml(f.name)}</span>
+          <span class="text-xs font-bold px-2 py-0.5 rounded-full ${typeColor(f.type)}">${escHtml(f.type)}</span>
+        </div>
+        <div class="text-base mb-1">${'⭐'.repeat(f.star)}${'☆'.repeat(5-f.star)}</div>
+        ${f.note ? `<p class="text-gray-400 text-sm truncate">${escHtml(f.note)}</p>` : ''}
+      </div>
+      <div class="flex flex-col gap-2 flex-shrink-0">
+        <button onclick="openEditModal('${f.id}')" class="text-gray-300 hover:text-orange-400 transition-colors text-lg">✏️</button>
+        <button onclick="openDeleteModal('${f.id}')" class="text-gray-300 hover:text-red-400 transition-colors text-lg">🗑️</button>
+      </div>
+    </div>`).join('');
+}
+
+function escHtml(s) {
+  return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;').replace(/"/g,'&quot;');
+}
+
+function setFilter(t) {
+  currentFilter = t;
+  render();
+}
+
+// ============================================================
+//  RANDOM PICK
+// ============================================================
+function pickRandom(isReroll = false) {
+  if (foods.length === 0) {
+    alert('还没有美食记录，先添加几家吧！');
+    return;
+  }
+  if (isReroll) rerollTimes++;
+  else { rerollTimes = 0; }
+
+  const btn = document.getElementById('randomBtn');
+  btn.classList.add('spin-animation');
+  btn.disabled = true;
+  setTimeout(() => { btn.classList.remove('spin-animation'); btn.disabled = false; }, 650);
+
+  // Pick random (avoid same as last if possible)
+  let pool = foods.length > 1 ? foods.filter(f => f.id !== (lastPicked && lastPicked.id)) : foods;
+  const picked = pool[Math.floor(Math.random() * pool.length)];
+  lastPicked = picked;
+
+  // Show result
+  const box = document.getElementById('resultBox');
+  const card = document.getElementById('resultCard');
+  box.classList.remove('hidden');
+  card.classList.remove('result-pop');
+  void card.offsetWidth;
+  card.classList.add('result-pop');
+
+  document.getElementById('resType').textContent = picked.type;
+  document.getElementById('resName').textContent = picked.name;
+  document.getElementById('resStars').textContent = '⭐'.repeat(picked.star);
+  document.getElementById('resNote').textContent = picked.note || '暂无备注';
+
+  document.getElementById('rerollBtn').classList.remove('hidden');
+
+  const hint = document.getElementById('rerollHint');
+  if (rerollTimes >= 2) {
+    hint.classList.remove('hidden');
+    document.getElementById('rerollCount').textContent = rerollTimes;
+    hint.classList.add('shake');
+    setTimeout(() => hint.classList.remove('shake'), 500);
+  } else {
+    hint.classList.add('hidden');
+  }
+}
+
+// ============================================================
+//  MODAL
+// ============================================================
+function buildTypeSelector(selected = '') {
+  const wrap = document.getElementById('typeSelector');
+  wrap.innerHTML = TYPES.map(t => `
+    <button type="button" onclick="selectType('${t}')" data-type="${t}"
+      class="${selected===t?'bg-orange-500 text-white':'bg-gray-100 text-gray-600 hover:bg-orange-100'} text-sm font-bold px-3 py-1.5 rounded-full transition-all type-chip">
+      ${t}
+    </button>`).join('');
+  selectedType = selected;
+  document.getElementById('fTypeCustom').value = TYPES.includes(selected) ? '' : selected;
+}
+
+function selectType(t) {
+  selectedType = t;
+  document.getElementById('fTypeCustom').value = '';
+  document.querySelectorAll('.type-chip').forEach(el => {
+    el.className = el.dataset.type === t
+      ? 'bg-orange-500 text-white text-sm font-bold px-3 py-1.5 rounded-full transition-all type-chip'
+      : 'bg-gray-100 text-gray-600 hover:bg-orange-100 text-sm font-bold px-3 py-1.5 rounded-full transition-all type-chip';
+  });
+}
+
+function setStar(n) {
+  currentStar = n;
+  document.querySelectorAll('#starSelector button').forEach((btn, i) => {
+    btn.textContent = i < n ? '⭐' : '☆';
+  });
+}
+
+function openAddModal() {
+  document.getElementById('modalTitle').textContent = '添加美食';
+  document.getElementById('editId').value = '';
+  document.getElementById('fName').value = '';
+  document.getElementById('fNote').value = '';
+  currentStar = 3;
+  buildTypeSelector('');
+  setStar(3);
+  document.getElementById('modal').classList.remove('hidden');
+}
+
+function openEditModal(id) {
+  const f = foods.find(x => x.id === id);
+  if (!f) return;
+  document.getElementById('modalTitle').textContent = '编辑美食';
+  document.getElementById('editId').value = id;
+  document.getElementById('fName').value = f.name;
+  document.getElementById('fNote').value = f.note || '';
+  currentStar = f.star;
+  buildTypeSelector(f.type);
+  setStar(f.star);
+  document.getElementById('modal').classList.remove('hidden');
+}
+
+function closeModal() { document.getElementById('modal').classList.add('hidden'); }
+
+function saveFood(e) {
+  e.preventDefault();
+  const name = document.getElementById('fName').value.trim();
+  const custom = document.getElementById('fTypeCustom').value.trim();
+  const type = custom || selectedType;
+  const note = document.getElementById('fNote').value.trim();
+  const id = document.getElementById('editId').value;
+
+  if (!type) { alert('请选择或输入美食类型'); return; }
+
+  if (id) {
+    const idx = foods.findIndex(f => f.id === id);
+    if (idx > -1) foods[idx] = { ...foods[idx], name, type, star: currentStar, note };
+  } else {
+    foods.push({ id: Date.now().toString(), name, type, star: currentStar, note });
+  }
+  save();
+  closeModal();
+  render();
+}
+
+// ============================================================
+//  DELETE
+// ============================================================
+function openDeleteModal(id) { deleteTargetId = id; document.getElementById('deleteModal').classList.remove('hidden'); }
+function closeDeleteModal() { deleteTargetId = null; document.getElementById('deleteModal').classList.add('hidden'); }
+function confirmDelete() {
+  foods = foods.filter(f => f.id !== deleteTargetId);
+  save();
+  closeDeleteModal();
+  render();
+}
+
+// ============================================================
+//  INIT
+// ============================================================
+// Seed demo data if empty
+if (foods.length === 0) {
+  foods = [
+    { id: '1', name: '海底捞火锅', type: '火锅', star: 5, note: '必点毛肚、鸭肠，锅底选鸳鸯' },
+    { id: '2', name: '麦当劳', type: '快餐', star: 3, note: '麦辣鸡腿堡套餐' },
+    { id: '3', name: '寿司郎', type: '日料', star: 4, note: '三文鱼、北极贝必点' },
+    { id: '4', name: '老四川烧烤', type: '烧烤', star: 4, note: '烤脑花、烤茄子超好吃' },
+  ];
+  save();
+}
+
+render();
+</script>
+</body>
+</html>
