@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>今天吃什么 🍜</title>
   <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
   <style>
     @import url('https://fonts.googleapis.com/css2?family=Noto+Sans+SC:wght@400;500;700;900&display=swap');
     * { font-family: 'Noto Sans SC', sans-serif; }
@@ -114,6 +115,9 @@
 
 </main>
 
+<!-- ===== ERROR TOAST ===== -->
+<div id="errorToast" class="hidden fixed bottom-6 left-1/2 -translate-x-1/2 z-50 bg-red-500 text-white text-sm font-bold px-5 py-3 rounded-2xl shadow-lg max-w-xs text-center"></div>
+
 <!-- ===== ADD / EDIT MODAL ===== -->
 <div id="modal" class="hidden fixed inset-0 z-50 flex items-end sm:items-center justify-center">
   <div class="absolute inset-0 bg-black/40 backdrop-blur-sm" onclick="closeModal()"></div>
@@ -180,6 +184,13 @@
 
 <script>
 // ============================================================
+//  SUPABASE CONFIG — 填入你自己的值
+// ============================================================
+const SUPABASE_URL = 'https://hrqilkmfjeydztvhpjaq.supabase.co'
+const SUPABASE_KEY = 'sb_secret_hk9fHBxdGBLAP_-h5AEkIg_i_v0LauL'
+const db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY)
+
+// ============================================================
 //  DATA
 // ============================================================
 const TYPES = ['火锅','快餐','日料','烧烤','川菜','粤菜','西餐','面食','小吃','甜品'];
@@ -192,7 +203,7 @@ const TYPE_COLORS = {
 };
 function typeColor(t) { return TYPE_COLORS[t] || 'bg-gray-100 text-gray-600'; }
 
-let foods = JSON.parse(localStorage.getItem('foods') || '[]');
+let foods = [];
 let currentFilter = '全部';
 let currentStar = 3;
 let selectedType = '';
@@ -200,7 +211,56 @@ let rerollTimes = 0;
 let lastPicked = null;
 let deleteTargetId = null;
 
-function save() { localStorage.setItem('foods', JSON.stringify(foods)); }
+// ============================================================
+//  SUPABASE CRUD
+// ============================================================
+async function loadFoods() {
+  setLoading(true);
+  const { data, error } = await db.from('foods').select('*').order('created_at');
+  if (error) { showError('加载失败：' + error.message); setLoading(false); return; }
+  foods = data || [];
+  setLoading(false);
+  render();
+}
+
+async function insertFood(payload) {
+  const { error } = await db.from('foods').insert(payload);
+  if (error) { showError('保存失败：' + error.message); return false; }
+  return true;
+}
+
+async function updateFood(id, payload) {
+  const { error } = await db.from('foods').update(payload).eq('id', id);
+  if (error) { showError('更新失败：' + error.message); return false; }
+  return true;
+}
+
+async function deleteFood(id) {
+  const { error } = await db.from('foods').delete().eq('id', id);
+  if (error) { showError('删除失败：' + error.message); return false; }
+  return true;
+}
+
+function setLoading(on) {
+  const btn = document.getElementById('randomBtn');
+  const addBtn = document.querySelector('header button');
+  if (on) {
+    btn.disabled = true;
+    addBtn.disabled = true;
+    addBtn.textContent = '加载中…';
+  } else {
+    btn.disabled = false;
+    addBtn.disabled = false;
+    addBtn.textContent = '+ 添加美食';
+  }
+}
+
+function showError(msg) {
+  const el = document.getElementById('errorToast');
+  el.textContent = msg;
+  el.classList.remove('hidden');
+  setTimeout(() => el.classList.add('hidden'), 3500);
+}
 
 // ============================================================
 //  RENDER
@@ -361,7 +421,7 @@ function openEditModal(id) {
 
 function closeModal() { document.getElementById('modal').classList.add('hidden'); }
 
-function saveFood(e) {
+async function saveFood(e) {
   e.preventDefault();
   const name = document.getElementById('fName').value.trim();
   const custom = document.getElementById('fTypeCustom').value.trim();
@@ -371,15 +431,20 @@ function saveFood(e) {
 
   if (!type) { alert('请选择或输入美食类型'); return; }
 
+  const submitBtn = document.querySelector('#foodForm button[type=submit]');
+  submitBtn.disabled = true;
+  submitBtn.textContent = '保存中…';
+
+  let ok;
   if (id) {
-    const idx = foods.findIndex(f => f.id === id);
-    if (idx > -1) foods[idx] = { ...foods[idx], name, type, star: currentStar, note };
+    ok = await updateFood(id, { name, type, star: currentStar, note });
   } else {
-    foods.push({ id: Date.now().toString(), name, type, star: currentStar, note });
+    ok = await insertFood({ name, type, star: currentStar, note });
   }
-  save();
-  closeModal();
-  render();
+
+  submitBtn.disabled = false;
+  submitBtn.textContent = '保存';
+  if (ok) { closeModal(); await loadFoods(); }
 }
 
 // ============================================================
@@ -387,28 +452,20 @@ function saveFood(e) {
 // ============================================================
 function openDeleteModal(id) { deleteTargetId = id; document.getElementById('deleteModal').classList.remove('hidden'); }
 function closeDeleteModal() { deleteTargetId = null; document.getElementById('deleteModal').classList.add('hidden'); }
-function confirmDelete() {
-  foods = foods.filter(f => f.id !== deleteTargetId);
-  save();
+async function confirmDelete() {
+  const ok = await deleteFood(deleteTargetId);
   closeDeleteModal();
-  render();
+  if (ok) await loadFoods();
 }
 
 // ============================================================
-//  INIT
+//  REALTIME + INIT
 // ============================================================
-// Seed demo data if empty
-if (foods.length === 0) {
-  foods = [
-    { id: '1', name: '海底捞火锅', type: '火锅', star: 5, note: '必点毛肚、鸭肠，锅底选鸳鸯' },
-    { id: '2', name: '麦当劳', type: '快餐', star: 3, note: '麦辣鸡腿堡套餐' },
-    { id: '3', name: '寿司郎', type: '日料', star: 4, note: '三文鱼、北极贝必点' },
-    { id: '4', name: '老四川烧烤', type: '烧烤', star: 4, note: '烤脑花、烤茄子超好吃' },
-  ];
-  save();
-}
+db.channel('foods-realtime')
+  .on('postgres_changes', { event: '*', schema: 'public', table: 'foods' }, () => loadFoods())
+  .subscribe();
 
-render();
+loadFoods();
 </script>
 </body>
 </html>
